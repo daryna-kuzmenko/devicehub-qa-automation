@@ -35,3 +35,175 @@ def test_create_valid_device(api_client, admin_token, reset_test_data):
     assert get_body["status"] == "OFFLINE"
     assert get_body["id"] == device_id
 
+
+@pytest.mark.api
+@pytest.mark.parametrize(
+    "name_length",
+    [3, 50]
+)
+def test_create_device_with_valid_name_boundary(
+    api_client,
+    admin_token,
+    name_length,
+    reset_test_data
+):
+    name = "A" * name_length
+    device_data = {
+        "serial_number": "DEV-00060",
+        "name": name,
+        "firmware_version": "1.2.3"
+    }
+    
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }
+    response = api_client.post(
+        "/api/devices",
+        json=device_data,
+        headers=headers
+    )   
+    assert response.status_code == 201
+    body = response.json()
+    assert body["name"] == name
+
+@pytest.mark.api
+@pytest.mark.parametrize(
+    "name_length, expected_message",
+    [
+    (2, "name: String should have at least 3 characters"),
+    (51, "name: String should have at most 50 characters")
+]
+)
+def test_reject_device_with_invalid_name_boundary(
+    api_client,
+    admin_token,
+    name_length,
+    expected_message,
+    reset_test_data
+):
+    name = "A" * name_length
+    device_data = {
+        "serial_number": "DEV-00060",
+        "name": name,
+        "firmware_version": "1.2.3"
+    }
+    
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }
+    response = api_client.post(
+        "/api/devices",
+        json=device_data,
+        headers=headers
+    )   
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert body["message"] == expected_message
+
+
+@pytest.mark.api
+@pytest.mark.parametrize(
+    "serial_number",
+    [
+        "12345",
+        "DEV12345",
+        "DEV-1234",
+        "DEV-123456",
+        "DEV-ABCDE"
+    ]
+)
+def test_reject_device_with_invalid_serial_number(
+    api_client, 
+    admin_token, 
+    serial_number,
+    reset_test_data
+):
+    device_data = {
+        "serial_number": serial_number,
+        "name": "Warehouse Sensor 2",
+        "firmware_version": "1.2.3"
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }
+    response = api_client.post(
+        "/api/devices",
+        json=device_data,
+        headers=headers
+    )
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert body["message"] == "serial_number: Value error, serial_number must match DEV-XXXXX"
+
+
+@pytest.mark.api
+@pytest.mark.parametrize(
+    "firmware_version",
+    [
+        "1.2",
+        "1.1.1.1",
+        "1.a.3",
+        ""
+    ]
+) 
+def test_reject_device_with_invalid_firmware_version(
+    api_client, 
+    admin_token, 
+    firmware_version, 
+    reset_test_data
+):
+    device_data = {
+        "serial_number": "DEV-00050",
+        "name": "Warehouse Sensor 2",
+        "firmware_version": firmware_version
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }
+    response = api_client.post(
+        "/api/devices",
+        json=device_data,
+        headers=headers
+    )
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert body["message"] == "firmware_version: Value error, firmware_version must match X.Y.Z"
+
+
+@pytest.mark.api
+def test_reject_device_with_duplicate_serial_number(
+    api_client, 
+    admin_token,  
+    reset_test_data
+):
+    device_data = {
+        "serial_number": "DEV-00050",
+        "name": "Warehouse Sensor 2",
+        "firmware_version": "1.2.3"
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    create_response = api_client.post(
+        "/api/devices",
+        json=device_data,
+        headers=headers
+    ) 
+    assert create_response.status_code == 201
+    duplicate_device_data = {
+        "serial_number": "DEV-00050",
+        "name": "Warehouse Sensor 3",
+        "firmware_version": "1.2.3"
+    }
+    duplicate_response = api_client.post(
+        "/api/devices",
+        json=duplicate_device_data,
+        headers=headers
+    ) 
+    assert duplicate_response.status_code == 409
+    body = duplicate_response.json()
+    assert body["code"] == "DUPLICATE_SERIAL"
+    assert body["message"] == "Serial number already exists"
