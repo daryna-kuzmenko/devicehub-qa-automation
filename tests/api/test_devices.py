@@ -207,3 +207,145 @@ def test_reject_device_with_duplicate_serial_number(
     body = duplicate_response.json()
     assert body["code"] == "DUPLICATE_SERIAL"
     assert body["message"] == "Serial number already exists"
+
+
+@pytest.mark.api
+def test_viewer_cannot_create_device(
+    api_client, 
+    viewer_token,  
+    reset_test_data
+):
+    device_data = {
+        "serial_number": "DEV-00050",
+        "name": "Warehouse Sensor 2",
+        "firmware_version": "1.2.3"
+    }
+    headers = {
+        "Authorization": f"Bearer {viewer_token}"
+    }   
+    response = api_client.post(
+        "/api/devices",
+        json=device_data,
+        headers=headers
+    )
+    assert response.status_code == 403
+    data = response.json()
+    assert data["code"] == "FORBIDDEN"
+    assert data["message"] == "ADMIN role is required"
+
+
+@pytest.mark.api
+def test_viewer_cannot_update_device(
+    api_client, 
+    admin_token,
+    viewer_token,  
+    reset_test_data
+):
+    device_data = {
+        "serial_number": "DEV-00060",
+        "name": "Warehouse Sensor 5",
+        "firmware_version": "1.2.3"
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.post(
+        "/api/devices",
+        json=device_data,
+        headers=headers
+    )
+    assert response.status_code == 201
+    body = response.json()
+    device_id = body["id"]
+    device_data_for_viewer = {
+        "name": "Updated Sensor"
+    }
+    headers_for_viewer = {
+        "Authorization": f"Bearer {viewer_token}"
+    }   
+    response_for_viewer = api_client.patch(
+        f"/api/devices/{device_id}",
+        json=device_data_for_viewer,
+        headers=headers_for_viewer
+    )
+    assert response_for_viewer.status_code == 403
+    body_for_viewer = response_for_viewer.json()
+    assert body_for_viewer["code"] == "FORBIDDEN"
+    assert body_for_viewer["message"] == "ADMIN role is required"
+
+
+@pytest.mark.api
+def test_viewer_cannot_delete_device(
+    api_client, 
+    admin_token,
+    viewer_token,  
+    reset_test_data
+):
+    device_data = {
+        "serial_number": "DEV-00070",
+        "name": "Warehouse Sensor 6",
+        "firmware_version": "1.2.3"
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.post(
+        "/api/devices",
+        json=device_data,
+        headers=headers
+    )
+    assert response.status_code == 201
+    body = response.json()
+    device_id = body["id"]
+
+    headers_for_viewer = {
+        "Authorization": f"Bearer {viewer_token}"
+    }   
+    response_for_viewer = api_client.delete(
+        f"/api/devices/{device_id}",
+        headers=headers_for_viewer
+    )
+    assert response_for_viewer.status_code == 403
+    body_for_viewer = response_for_viewer.json()
+    assert body_for_viewer["code"] == "FORBIDDEN"
+    assert body_for_viewer["message"] == "ADMIN role is required"
+
+
+@pytest.mark.api
+def test_viewer_cannot_send_command(
+    api_client, 
+    admin_token,
+    viewer_token,  
+    reset_test_data
+):
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    device_id = None
+    for device in body["items"]:
+        if device["serial_number"] == "DEV-00001":
+            device_id = device["id"]
+            break
+    assert device_id is not None, "DEV-00001 was not found"
+    device_data_for_viewer = {
+        "type": "SYNC"
+    }
+    headers_for_viewer = {
+        "Authorization": f"Bearer {viewer_token}"
+    }   
+    response_for_viewer = api_client.post(
+        f"/api/devices/{device_id}/commands",
+        json=device_data_for_viewer,
+        headers=headers_for_viewer
+    )
+    assert response_for_viewer.status_code == 403
+    body_for_viewer = response_for_viewer.json()
+    assert body_for_viewer["code"] == "FORBIDDEN"
+    assert body_for_viewer["message"] == "ADMIN role is required"
+
