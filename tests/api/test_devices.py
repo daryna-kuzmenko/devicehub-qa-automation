@@ -406,3 +406,86 @@ def test_filter_devices_with_no_matches(
     body = response.json()
     assert body["items"] == []
     assert body["total"] == 0
+
+
+@pytest.mark.api
+def test_devices_pagination(
+    api_client,
+    admin_token,
+    reset_test_data
+):
+    params = {
+        "page": 1,
+        "size": 2
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        params=params,
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["page"] == 1
+    assert body["size"] == 2
+    assert len(body["items"]) == 2
+
+
+@pytest.mark.api
+def test_devices_pagination_out_of_range(
+    api_client,
+    admin_token,
+    reset_test_data
+):
+    params = {
+        "page": 3,
+        "size": 2
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        params=params,
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["page"] == 3
+    assert body["size"] == 2
+    assert body["items"] == []
+
+
+@pytest.mark.parametrize(
+    "page, size",
+    [
+        (0, 2),
+        (1, 0)
+    ]
+)
+@pytest.mark.api
+def test_reject_invalid_pagination(
+    api_client,
+    admin_token,
+    page,
+    size,
+    reset_test_data
+):
+    params = {
+        "page": page,
+        "size": size
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        params=params,
+        headers=headers
+    )
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert body["message"] == "Invalid pagination"
