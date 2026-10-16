@@ -349,3 +349,60 @@ def test_viewer_cannot_send_command(
     assert body_for_viewer["code"] == "FORBIDDEN"
     assert body_for_viewer["message"] == "ADMIN role is required"
 
+
+@pytest.mark.api
+def test_filter_devices_by_status_and_name(
+    api_client,
+    admin_token,
+    reset_test_data
+):
+    params = {
+        "status": "OFFLINE",
+        "name": "Office"
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        params=params,
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["items"]
+    for item in body["items"]:
+        assert item["status"] == "OFFLINE"
+        assert "Office" in item["name"]
+
+
+@pytest.mark.parametrize(
+    "parameter_name, parameter_value",
+    [
+        ("status", "INVALID"),
+        ("name", "Nonexistent")
+    ]
+)
+@pytest.mark.api
+def test_filter_devices_with_no_matches(
+    api_client,
+    admin_token,
+    parameter_name,
+    parameter_value,
+    reset_test_data
+):
+    params = {
+        parameter_name: parameter_value
+    }
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        params=params,
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["items"] == []
+    assert body["total"] == 0
