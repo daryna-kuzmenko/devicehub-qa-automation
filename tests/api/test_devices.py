@@ -489,3 +489,51 @@ def test_reject_invalid_pagination(
     body = response.json()
     assert body["code"] == "VALIDATION_ERROR"
     assert body["message"] == "Invalid pagination"
+
+
+@pytest.mark.api
+def test_update_offline_device(
+    api_client,
+    admin_token,
+    reset_test_data
+):
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    device_id = None
+
+    for device in body["items"]:
+        if device["serial_number"] == "DEV-00002":
+            device_id = device["id"]
+            break
+
+    assert device_id is not None, "DEV-00002 was not found"
+
+    update_data = {
+        "name": "Office Sensor Updated",
+        "firmware_version": "1.2.0"
+    } 
+    response = api_client.patch(
+        f"/api/devices/{device_id}",
+        json=update_data,
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "Office Sensor Updated"
+    assert body["firmware_version"] == "1.2.0"
+    response = api_client.get(
+        f"/api/devices/{device_id}",
+        headers=headers
+    )   
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "OFFLINE"
+    assert body["name"] == "Office Sensor Updated"
+    assert body["firmware_version"] == "1.2.0"
