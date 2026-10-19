@@ -1,4 +1,5 @@
 import pytest
+import time
 
 @pytest.mark.api
 @pytest.mark.smoke
@@ -536,4 +537,62 @@ def test_update_offline_device(
     body = response.json()
     assert body["status"] == "OFFLINE"
     assert body["name"] == "Office Sensor Updated"
+    assert body["firmware_version"] == "1.2.0"
+
+
+@pytest.mark.api
+def test_reject_update_online_device(
+    api_client,
+    admin_token,
+    reset_test_data
+):
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    device_id = None
+    for device in body["items"]:
+        if device["serial_number"] == "DEV-00001":
+            device_id = device["id"]
+            break
+    assert device_id is not None, "DEV-00001 was not found"
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        response = api_client.get(
+            f"/api/devices/{device_id}",
+            headers=headers
+        )
+        body = response.json()
+        if body["status"] == "ONLINE":
+            break
+        time.sleep(0.5)
+
+    assert body["status"] == "ONLINE", "DEV-00001 did not become ONLINE within 10 seconds"
+
+    update_data = {
+        "name": "Warehouse Sensor Updated",
+        "firmware_version": "1.3.0"
+    }
+    response = api_client.patch(
+        f"/api/devices/{device_id}",
+        json=update_data,
+        headers=headers
+    )
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "DEVICE_ONLINE"
+    assert body["message"] == "Online device cannot be updated"
+    response = api_client.get(
+        f"/api/devices/{device_id}",
+        headers=headers
+    )   
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ONLINE"
+    assert body["name"] == "Warehouse Sensor"
     assert body["firmware_version"] == "1.2.0"
