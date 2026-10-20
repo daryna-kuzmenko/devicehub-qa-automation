@@ -596,3 +596,93 @@ def test_reject_update_online_device(
     assert body["status"] == "ONLINE"
     assert body["name"] == "Warehouse Sensor"
     assert body["firmware_version"] == "1.2.0"
+
+
+@pytest.mark.api
+def test_delete_offline_device(
+    api_client,
+    admin_token,
+    reset_test_data
+):
+    device_data = {
+        "serial_number": "DEV-00050",
+        "name": "Second Device 1",
+        "firmware_version": "1.2.3"
+    }
+    headers = {
+            "Authorization": f"Bearer {admin_token}"
+        }   
+    response = api_client.post(
+        "/api/devices",
+        json=device_data,
+        headers=headers
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "OFFLINE"
+    device_id = body["id"]
+
+    response = api_client.delete(
+        f"/api/devices/{device_id}",
+        headers=headers
+    )
+    assert response.status_code == 204
+
+    response = api_client.get(
+        f"/api/devices/{device_id}",
+        headers=headers
+    )
+    assert response.status_code == 404
+    body = response.json()
+    assert body["code"] == "DEVICE_NOT_FOUND"
+    assert body["message"] == "Device was not found"
+
+
+@pytest.mark.api
+def test_reject_delete_online_device(
+    api_client,
+    admin_token,
+    reset_test_data
+):
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    device_id = None
+    for item in body["items"]:
+        if item["serial_number"] == "DEV-00001":
+            device_id = item["id"]
+            break
+    assert device_id is not None, "DEV-00001 was not found"
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        response = api_client.get(
+            f"/api/devices/{device_id}",
+            headers=headers
+        )
+        body = response.json()
+        if body["status"] == "ONLINE":
+            break 
+        time.sleep(0.5)
+    assert body["status"] == "ONLINE", "DEV-00001 did not become ONLINE within 10 seconds"
+    response = api_client.delete(
+        f"/api/devices/{device_id}",
+        headers=headers
+    )
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "DEVICE_ONLINE"
+    assert body["message"] == "Online device cannot be deleted"
+
+    response = api_client.get(
+        f"/api/devices/{device_id}",
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["serial_number"] == "DEV-00001"
