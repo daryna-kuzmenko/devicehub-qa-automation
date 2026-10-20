@@ -686,3 +686,99 @@ def test_reject_delete_online_device(
     assert response.status_code == 200
     body = response.json()
     assert body["serial_number"] == "DEV-00001"
+
+
+@pytest.mark.api
+def test_create_command_for_online_device(
+    api_client,
+    admin_token,
+    reset_test_data
+):
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    device_id = None
+    for item in body["items"]:
+        if item["serial_number"] == "DEV-00001":
+            device_id = item["id"]
+            break
+    assert device_id is not None, "DEV-00001 was not found"
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        response = api_client.get(
+            f"/api/devices/{device_id}",
+            headers=headers
+        )
+        body = response.json()
+        if body["status"] == "ONLINE":
+            break 
+        time.sleep(0.5)
+    assert body["status"] == "ONLINE", "DEV-00001 did not become ONLINE within 10 seconds"
+    
+    device_data = {
+        "type": "SYNC"
+    }
+    response = api_client.post(
+        f"/api/devices/{device_id}/commands",
+        json=device_data,
+        headers=headers
+    )
+    assert response.status_code == 202
+    body = response.json()
+    assert body["device_id"] == device_id
+    assert body["type"] == "SYNC"
+    assert body["status"] == "PENDING"
+    assert body["id"]
+    assert body["correlation_id"]
+
+
+@pytest.mark.api
+def test_reject_command_for_offline_device(
+    api_client,
+    admin_token,
+    reset_test_data
+):
+    headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }   
+    response = api_client.get(
+        "/api/devices",
+        headers=headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    device_id = None
+    for item in body["items"]:
+        if item["serial_number"] == "DEV-00002":
+            device_id = item["id"]
+            break
+    assert device_id is not None, "DEV-00002 was not found"
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        response = api_client.get(
+            f"/api/devices/{device_id}",
+            headers=headers
+        )
+        body = response.json()
+        if body["status"] == "OFFLINE":
+            break 
+        time.sleep(0.5)
+    assert body["status"] == "OFFLINE", "DEV-00002 did not become OFFLINE within 10 seconds"
+    device_data = {
+        "type": "SYNC"
+    }
+    response = api_client.post(
+        f"/api/devices/{device_id}/commands",
+        json=device_data,
+        headers=headers
+    )
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "DEVICE_OFFLINE"
+    assert body["message"] == "Command cannot be sent to a device that is not ONLINE"
