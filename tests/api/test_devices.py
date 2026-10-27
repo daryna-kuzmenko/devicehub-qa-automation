@@ -1,12 +1,57 @@
+from datetime import datetime
+
 import pytest
-import time
+from jsonschema import validate
+
+from utils.device_helpers import (
+    find_device_id_by_serial,
+    wait_for_device_status,
+)
+
+COMMAND_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "id": {
+            "type": "integer"
+        },
+        "device_id": {
+            "type": "integer"
+        },
+        "type": {
+            "type": "string"
+        },
+        "status": {
+            "type": "string"
+        },
+        "created_at": {
+            "type": "string"
+        },
+        "completed_at": {
+            "type": ["string", "null"]
+        },
+        "error_message": {
+            "type": ["string", "null"]
+        },
+        "correlation_id": {
+            "type": "string"
+        }
+    },
+    "required": [
+        "id",
+        "device_id",
+        "type",
+        "status",
+        "created_at",
+        "completed_at",
+        "error_message",
+        "correlation_id"
+    ]
+}
+
 
 @pytest.mark.api
 @pytest.mark.smoke
-def test_create_valid_device(api_client, admin_token, reset_test_data):
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }
+def test_create_valid_device(api_client, admin_headers, reset_test_data):
     device_data = {
         "serial_number": "DEV-00005",
         "name": "Warehouse Sensor 2",
@@ -15,7 +60,7 @@ def test_create_valid_device(api_client, admin_token, reset_test_data):
     response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 201
     body = response.json()
@@ -26,7 +71,7 @@ def test_create_valid_device(api_client, admin_token, reset_test_data):
     device_id = body["id"]
     get_response = api_client.get(
         f"/api/devices/{device_id}",
-        headers=headers
+        headers=admin_headers
     )
     assert get_response.status_code == 200
     get_body = get_response.json()
@@ -44,7 +89,7 @@ def test_create_valid_device(api_client, admin_token, reset_test_data):
 )
 def test_create_device_with_valid_name_boundary(
     api_client,
-    admin_token,
+    admin_headers,
     name_length,
     reset_test_data
 ):
@@ -54,15 +99,11 @@ def test_create_device_with_valid_name_boundary(
         "name": name,
         "firmware_version": "1.2.3"
     }
-    
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }
     response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
-    )   
+        headers=admin_headers
+    )
     assert response.status_code == 201
     body = response.json()
     assert body["name"] == name
@@ -77,7 +118,7 @@ def test_create_device_with_valid_name_boundary(
 )
 def test_reject_device_with_invalid_name_boundary(
     api_client,
-    admin_token,
+    admin_headers,
     name_length,
     expected_message,
     reset_test_data
@@ -88,15 +129,11 @@ def test_reject_device_with_invalid_name_boundary(
         "name": name,
         "firmware_version": "1.2.3"
     }
-    
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }
     response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
-    )   
+        headers=admin_headers
+    )
     assert response.status_code == 400
     body = response.json()
     assert body["code"] == "VALIDATION_ERROR"
@@ -115,8 +152,8 @@ def test_reject_device_with_invalid_name_boundary(
     ]
 )
 def test_reject_device_with_invalid_serial_number(
-    api_client, 
-    admin_token, 
+    api_client,
+    admin_headers,
     serial_number,
     reset_test_data
 ):
@@ -125,13 +162,10 @@ def test_reject_device_with_invalid_serial_number(
         "name": "Warehouse Sensor 2",
         "firmware_version": "1.2.3"
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }
     response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 400
     body = response.json()
@@ -148,11 +182,11 @@ def test_reject_device_with_invalid_serial_number(
         "1.a.3",
         ""
     ]
-) 
+)
 def test_reject_device_with_invalid_firmware_version(
-    api_client, 
-    admin_token, 
-    firmware_version, 
+    api_client,
+    admin_headers,
+    firmware_version,
     reset_test_data
 ):
     device_data = {
@@ -160,13 +194,10 @@ def test_reject_device_with_invalid_firmware_version(
         "name": "Warehouse Sensor 2",
         "firmware_version": firmware_version
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }
     response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 400
     body = response.json()
@@ -176,8 +207,8 @@ def test_reject_device_with_invalid_firmware_version(
 
 @pytest.mark.api
 def test_reject_device_with_duplicate_serial_number(
-    api_client, 
-    admin_token,  
+    api_client,
+    admin_headers,
     reset_test_data
 ):
     device_data = {
@@ -185,14 +216,11 @@ def test_reject_device_with_duplicate_serial_number(
         "name": "Warehouse Sensor 2",
         "firmware_version": "1.2.3"
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
     create_response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
-    ) 
+        headers=admin_headers
+    )
     assert create_response.status_code == 201
     duplicate_device_data = {
         "serial_number": "DEV-00050",
@@ -202,8 +230,8 @@ def test_reject_device_with_duplicate_serial_number(
     duplicate_response = api_client.post(
         "/api/devices",
         json=duplicate_device_data,
-        headers=headers
-    ) 
+        headers=admin_headers
+    )
     assert duplicate_response.status_code == 409
     body = duplicate_response.json()
     assert body["code"] == "DUPLICATE_SERIAL"
@@ -212,8 +240,8 @@ def test_reject_device_with_duplicate_serial_number(
 
 @pytest.mark.api
 def test_viewer_cannot_create_device(
-    api_client, 
-    viewer_token,  
+    api_client,
+    viewer_headers,
     reset_test_data
 ):
     device_data = {
@@ -221,13 +249,10 @@ def test_viewer_cannot_create_device(
         "name": "Warehouse Sensor 2",
         "firmware_version": "1.2.3"
     }
-    headers = {
-        "Authorization": f"Bearer {viewer_token}"
-    }   
     response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
+        headers=viewer_headers,
     )
     assert response.status_code == 403
     data = response.json()
@@ -237,9 +262,9 @@ def test_viewer_cannot_create_device(
 
 @pytest.mark.api
 def test_viewer_cannot_update_device(
-    api_client, 
-    admin_token,
-    viewer_token,  
+    api_client,
+    admin_headers,
+    viewer_headers,
     reset_test_data
 ):
     device_data = {
@@ -247,13 +272,10 @@ def test_viewer_cannot_update_device(
         "name": "Warehouse Sensor 5",
         "firmware_version": "1.2.3"
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
     response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 201
     body = response.json()
@@ -261,13 +283,10 @@ def test_viewer_cannot_update_device(
     device_data_for_viewer = {
         "name": "Updated Sensor"
     }
-    headers_for_viewer = {
-        "Authorization": f"Bearer {viewer_token}"
-    }   
     response_for_viewer = api_client.patch(
         f"/api/devices/{device_id}",
         json=device_data_for_viewer,
-        headers=headers_for_viewer
+        headers=viewer_headers
     )
     assert response_for_viewer.status_code == 403
     body_for_viewer = response_for_viewer.json()
@@ -277,9 +296,9 @@ def test_viewer_cannot_update_device(
 
 @pytest.mark.api
 def test_viewer_cannot_delete_device(
-    api_client, 
-    admin_token,
-    viewer_token,  
+    api_client,
+    admin_headers,
+    viewer_headers,
     reset_test_data
 ):
     device_data = {
@@ -287,24 +306,18 @@ def test_viewer_cannot_delete_device(
         "name": "Warehouse Sensor 6",
         "firmware_version": "1.2.3"
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
     response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 201
     body = response.json()
     device_id = body["id"]
 
-    headers_for_viewer = {
-        "Authorization": f"Bearer {viewer_token}"
-    }   
     response_for_viewer = api_client.delete(
         f"/api/devices/{device_id}",
-        headers=headers_for_viewer
+        headers=viewer_headers
     )
     assert response_for_viewer.status_code == 403
     body_for_viewer = response_for_viewer.json()
@@ -314,36 +327,23 @@ def test_viewer_cannot_delete_device(
 
 @pytest.mark.api
 def test_viewer_cannot_send_command(
-    api_client, 
-    admin_token,
-    viewer_token,  
+    api_client,
+    admin_headers,
+    viewer_headers,
     reset_test_data
 ):
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
-    response = api_client.get(
-        "/api/devices",
-        headers=headers
+    device_id = find_device_id_by_serial(
+        api_client,
+        admin_headers,
+        "DEV-00001"
     )
-    assert response.status_code == 200
-    body = response.json()
-    device_id = None
-    for device in body["items"]:
-        if device["serial_number"] == "DEV-00001":
-            device_id = device["id"]
-            break
-    assert device_id is not None, "DEV-00001 was not found"
     device_data_for_viewer = {
         "type": "SYNC"
     }
-    headers_for_viewer = {
-        "Authorization": f"Bearer {viewer_token}"
-    }   
     response_for_viewer = api_client.post(
         f"/api/devices/{device_id}/commands",
         json=device_data_for_viewer,
-        headers=headers_for_viewer
+        headers=viewer_headers
     )
     assert response_for_viewer.status_code == 403
     body_for_viewer = response_for_viewer.json()
@@ -354,20 +354,17 @@ def test_viewer_cannot_send_command(
 @pytest.mark.api
 def test_filter_devices_by_status_and_name(
     api_client,
-    admin_token,
+    admin_headers,
     reset_test_data
 ):
     params = {
         "status": "OFFLINE",
         "name": "Office"
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
     response = api_client.get(
         "/api/devices",
         params=params,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 200
     body = response.json()
@@ -387,7 +384,7 @@ def test_filter_devices_by_status_and_name(
 @pytest.mark.api
 def test_filter_devices_with_no_matches(
     api_client,
-    admin_token,
+    admin_headers,
     parameter_name,
     parameter_value,
     reset_test_data
@@ -395,13 +392,10 @@ def test_filter_devices_with_no_matches(
     params = {
         parameter_name: parameter_value
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
     response = api_client.get(
         "/api/devices",
         params=params,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 200
     body = response.json()
@@ -412,20 +406,17 @@ def test_filter_devices_with_no_matches(
 @pytest.mark.api
 def test_devices_pagination(
     api_client,
-    admin_token,
+    admin_headers,
     reset_test_data
 ):
     params = {
         "page": 1,
         "size": 2
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
     response = api_client.get(
         "/api/devices",
         params=params,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 200
     body = response.json()
@@ -437,20 +428,17 @@ def test_devices_pagination(
 @pytest.mark.api
 def test_devices_pagination_out_of_range(
     api_client,
-    admin_token,
+    admin_headers,
     reset_test_data
 ):
     params = {
         "page": 3,
         "size": 2
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
     response = api_client.get(
         "/api/devices",
         params=params,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 200
     body = response.json()
@@ -469,7 +457,7 @@ def test_devices_pagination_out_of_range(
 @pytest.mark.api
 def test_reject_invalid_pagination(
     api_client,
-    admin_token,
+    admin_headers,
     page,
     size,
     reset_test_data
@@ -478,13 +466,10 @@ def test_reject_invalid_pagination(
         "page": page,
         "size": size
     }
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
     response = api_client.get(
         "/api/devices",
         params=params,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 400
     body = response.json()
@@ -495,35 +480,23 @@ def test_reject_invalid_pagination(
 @pytest.mark.api
 def test_update_offline_device(
     api_client,
-    admin_token,
+    admin_headers,
     reset_test_data
 ):
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
-    response = api_client.get(
-        "/api/devices",
-        headers=headers
+    device_id = find_device_id_by_serial(
+        api_client,
+        admin_headers,
+        "DEV-00002"
     )
-    assert response.status_code == 200
-    body = response.json()
-    device_id = None
-
-    for device in body["items"]:
-        if device["serial_number"] == "DEV-00002":
-            device_id = device["id"]
-            break
-
-    assert device_id is not None, "DEV-00002 was not found"
 
     update_data = {
         "name": "Office Sensor Updated",
         "firmware_version": "1.2.0"
-    } 
+    }
     response = api_client.patch(
         f"/api/devices/{device_id}",
         json=update_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 200
     body = response.json()
@@ -531,8 +504,8 @@ def test_update_offline_device(
     assert body["firmware_version"] == "1.2.0"
     response = api_client.get(
         f"/api/devices/{device_id}",
-        headers=headers
-    )   
+        headers=admin_headers
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "OFFLINE"
@@ -543,36 +516,20 @@ def test_update_offline_device(
 @pytest.mark.api
 def test_reject_update_online_device(
     api_client,
-    admin_token,
+    admin_headers,
     reset_test_data
 ):
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
-    response = api_client.get(
-        "/api/devices",
-        headers=headers
+    device_id = find_device_id_by_serial(
+        api_client,
+        admin_headers,
+        "DEV-00001"
     )
-    assert response.status_code == 200
-    body = response.json()
-    device_id = None
-    for device in body["items"]:
-        if device["serial_number"] == "DEV-00001":
-            device_id = device["id"]
-            break
-    assert device_id is not None, "DEV-00001 was not found"
-    deadline = time.time() + 10
-    while time.time() < deadline:
-        response = api_client.get(
-            f"/api/devices/{device_id}",
-            headers=headers
-        )
-        body = response.json()
-        if body["status"] == "ONLINE":
-            break
-        time.sleep(0.5)
-
-    assert body["status"] == "ONLINE", "DEV-00001 did not become ONLINE within 10 seconds"
+    wait_for_device_status(
+        api_client,
+        admin_headers,
+        device_id,
+        "ONLINE"
+    )
 
     update_data = {
         "name": "Warehouse Sensor Updated",
@@ -581,7 +538,7 @@ def test_reject_update_online_device(
     response = api_client.patch(
         f"/api/devices/{device_id}",
         json=update_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 409
     body = response.json()
@@ -589,8 +546,8 @@ def test_reject_update_online_device(
     assert body["message"] == "Online device cannot be updated"
     response = api_client.get(
         f"/api/devices/{device_id}",
-        headers=headers
-    )   
+        headers=admin_headers
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ONLINE"
@@ -601,7 +558,7 @@ def test_reject_update_online_device(
 @pytest.mark.api
 def test_delete_offline_device(
     api_client,
-    admin_token,
+    admin_headers,
     reset_test_data
 ):
     device_data = {
@@ -609,13 +566,10 @@ def test_delete_offline_device(
         "name": "Second Device 1",
         "firmware_version": "1.2.3"
     }
-    headers = {
-            "Authorization": f"Bearer {admin_token}"
-        }   
     response = api_client.post(
         "/api/devices",
         json=device_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 201
     body = response.json()
@@ -624,13 +578,13 @@ def test_delete_offline_device(
 
     response = api_client.delete(
         f"/api/devices/{device_id}",
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 204
 
     response = api_client.get(
         f"/api/devices/{device_id}",
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 404
     body = response.json()
@@ -641,38 +595,23 @@ def test_delete_offline_device(
 @pytest.mark.api
 def test_reject_delete_online_device(
     api_client,
-    admin_token,
+    admin_headers,
     reset_test_data
 ):
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
-    response = api_client.get(
-        "/api/devices",
-        headers=headers
+    device_id = find_device_id_by_serial(
+        api_client,
+        admin_headers,
+        "DEV-00001"
     )
-    assert response.status_code == 200
-    body = response.json()
-    device_id = None
-    for item in body["items"]:
-        if item["serial_number"] == "DEV-00001":
-            device_id = item["id"]
-            break
-    assert device_id is not None, "DEV-00001 was not found"
-    deadline = time.time() + 10
-    while time.time() < deadline:
-        response = api_client.get(
-            f"/api/devices/{device_id}",
-            headers=headers
-        )
-        body = response.json()
-        if body["status"] == "ONLINE":
-            break 
-        time.sleep(0.5)
-    assert body["status"] == "ONLINE", "DEV-00001 did not become ONLINE within 10 seconds"
+    wait_for_device_status(
+        api_client,
+        admin_headers,
+        device_id,
+        "ONLINE"
+    )
     response = api_client.delete(
         f"/api/devices/{device_id}",
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 409
     body = response.json()
@@ -681,7 +620,7 @@ def test_reject_delete_online_device(
 
     response = api_client.get(
         f"/api/devices/{device_id}",
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 200
     body = response.json()
@@ -691,43 +630,28 @@ def test_reject_delete_online_device(
 @pytest.mark.api
 def test_create_command_for_online_device(
     api_client,
-    admin_token,
+    admin_headers,
     reset_test_data
 ):
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
-    response = api_client.get(
-        "/api/devices",
-        headers=headers
+    device_id = find_device_id_by_serial(
+        api_client,
+        admin_headers,
+        "DEV-00001"
     )
-    assert response.status_code == 200
-    body = response.json()
-    device_id = None
-    for item in body["items"]:
-        if item["serial_number"] == "DEV-00001":
-            device_id = item["id"]
-            break
-    assert device_id is not None, "DEV-00001 was not found"
-    deadline = time.time() + 10
-    while time.time() < deadline:
-        response = api_client.get(
-            f"/api/devices/{device_id}",
-            headers=headers
-        )
-        body = response.json()
-        if body["status"] == "ONLINE":
-            break 
-        time.sleep(0.5)
-    assert body["status"] == "ONLINE", "DEV-00001 did not become ONLINE within 10 seconds"
-    
+    wait_for_device_status(
+        api_client,
+        admin_headers,
+        device_id,
+        "ONLINE"
+    )
+
     device_data = {
         "type": "SYNC"
     }
     response = api_client.post(
         f"/api/devices/{device_id}/commands",
         json=device_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 202
     body = response.json()
@@ -741,44 +665,74 @@ def test_create_command_for_online_device(
 @pytest.mark.api
 def test_reject_command_for_offline_device(
     api_client,
-    admin_token,
+    admin_headers,
     reset_test_data
 ):
-    headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }   
-    response = api_client.get(
-        "/api/devices",
-        headers=headers
+    device_id = find_device_id_by_serial(
+        api_client,
+        admin_headers,
+        "DEV-00002"
     )
-    assert response.status_code == 200
-    body = response.json()
-    device_id = None
-    for item in body["items"]:
-        if item["serial_number"] == "DEV-00002":
-            device_id = item["id"]
-            break
-    assert device_id is not None, "DEV-00002 was not found"
-    deadline = time.time() + 10
-    while time.time() < deadline:
-        response = api_client.get(
-            f"/api/devices/{device_id}",
-            headers=headers
-        )
-        body = response.json()
-        if body["status"] == "OFFLINE":
-            break 
-        time.sleep(0.5)
-    assert body["status"] == "OFFLINE", "DEV-00002 did not become OFFLINE within 10 seconds"
+    wait_for_device_status(
+        api_client,
+        admin_headers,
+        device_id,
+        "OFFLINE"
+    )
     device_data = {
         "type": "SYNC"
     }
     response = api_client.post(
         f"/api/devices/{device_id}/commands",
         json=device_data,
-        headers=headers
+        headers=admin_headers
     )
     assert response.status_code == 409
     body = response.json()
     assert body["code"] == "DEVICE_OFFLINE"
     assert body["message"] == "Command cannot be sent to a device that is not ONLINE"
+
+
+@pytest.mark.api
+def test_get_command_by_id(
+    api_client,
+    admin_headers,
+    reset_test_data
+):
+    device_id = find_device_id_by_serial(
+        api_client,
+        admin_headers,
+        "DEV-00001"
+    )
+    wait_for_device_status(
+        api_client,
+        admin_headers,
+        device_id,
+        "ONLINE"
+    )
+    device_data = {
+        "type": "SYNC"
+    }
+    response = api_client.post(
+        f"/api/devices/{device_id}/commands",
+        json=device_data,
+        headers=admin_headers
+    )
+    assert response.status_code == 202
+    body = response.json()
+    command_id = body["id"]
+    correlation_id = body["correlation_id"]
+
+    response = api_client.get(
+        f"/api/commands/{command_id}",
+        headers=admin_headers
+    )
+    assert response.status_code == 200
+    body = response.json()
+    validate(instance=body, schema=COMMAND_SCHEMA)
+    created_at = datetime.fromisoformat(body["created_at"])
+    assert created_at.utcoffset().total_seconds() == 0
+    assert body["id"] == command_id
+    assert body["device_id"] == device_id
+    assert body["type"] == "SYNC"
+    assert body["correlation_id"] == correlation_id

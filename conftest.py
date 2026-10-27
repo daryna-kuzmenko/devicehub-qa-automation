@@ -3,6 +3,8 @@ import pytest
 from clients.api_client import ApiClient
 from config import Config
 
+from clients.db_client import DbClient
+
 
 @pytest.fixture(scope="session")
 def base_url():
@@ -32,7 +34,11 @@ def admin_token(api_client):
 
 @pytest.fixture
 def reset_test_data(api_client):
+    response = api_client.post("/test/reset")
+    assert response.status_code == 200
+
     yield
+
     response = api_client.post("/test/reset")
     assert response.status_code == 200
 
@@ -50,3 +56,26 @@ def viewer_token(api_client):
         )
     body = response.json()
     return body["access_token"] 
+
+
+@pytest.fixture(scope="session")
+def admin_headers(admin_token):
+    return {
+        "Authorization": f"Bearer {admin_token}"
+    }
+
+
+@pytest.fixture(scope="session")
+def viewer_headers(viewer_token):
+    return {
+        "Authorization": f"Bearer {viewer_token}"
+    }
+
+
+@pytest.fixture(scope="session")
+def db_client():
+    client = DbClient()
+
+    yield client
+
+    client.close()
