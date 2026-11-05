@@ -9,6 +9,7 @@ load_dotenv()
 
 class Config:
     BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
+    UI_BASE_URL = os.getenv("UI_BASE_URL", "http://localhost:8000")
 
     DB_HOST = os.getenv("DB_HOST", "localhost")
     DB_PORT = int(os.getenv("DB_PORT", "5432"))
