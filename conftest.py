@@ -4,6 +4,7 @@ from clients.api_client import ApiClient
 from config import Config
 
 from clients.db_client import DbClient
+from selenium import webdriver
 
 
 @pytest.fixture(scope="session")
@@ -79,3 +80,12 @@ def db_client():
     yield client
 
     client.close()
+
+
+@pytest.fixture
+def driver():
+    driver = webdriver.Chrome()
+
+    yield driver
+
+    driver.quit()
