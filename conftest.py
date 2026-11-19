@@ -6,6 +6,7 @@ from config import Config
 from clients.db_client import DbClient
 from selenium import webdriver
 
+from pathlib import Path
 
 @pytest.fixture(scope="session")
 def base_url():
@@ -82,9 +83,8 @@ def db_client():
     client.close()
 
 
-
 @pytest.fixture
-def driver():
+def driver(request):
     options = webdriver.ChromeOptions()
 
     options.add_experimental_option(
@@ -98,4 +98,25 @@ def driver():
 
     driver = webdriver.Chrome(options=options)
     yield driver
+
+    if request.node.rep_call.failed:
+        Path("screenshots").mkdir(exist_ok=True)
+        driver.save_screenshot(
+            f"screenshots/{request.node.name}.png"
+        )
+
     driver.quit()
+
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if item.path.parts and "ui" in item.path.parts:
+            item.add_marker(pytest.mark.ui)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    setattr(item, f"rep_{report.when}", report)
