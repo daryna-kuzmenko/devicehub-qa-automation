@@ -82,10 +82,20 @@ def db_client():
     client.close()
 
 
+
 @pytest.fixture
 def driver():
-    driver = webdriver.Chrome()
+    options = webdriver.ChromeOptions()
 
+    options.add_experimental_option(
+        "prefs",
+        {
+            "credentials_enable_service": False,
+            "profile.password_manager_enabled": False,
+            "profile.password_manager_leak_detection": False,
+        }
+    )
+
+    driver = webdriver.Chrome(options=options)
     yield driver
-
     driver.quit()
